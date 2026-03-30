@@ -1,0 +1,335 @@
+phases:
+  intake-parse:
+    type: agent
+    agent: intake-parser
+    title: Parse Contract Document
+    directive: |
+      Read the contract file from the input/ directory. Look for any .md, .txt, or .pdf
+      files in input/. If multiple files exist, process the most recently modified one.
+
+      Extract the complete contract structure:
+      1. Parse all parties with full legal names and roles (e.g., "Customer", "Vendor", "Licensor")
+      2. Extract all dates: effective date, expiration, renewal notice deadlines
+      3. Identify governing law and jurisdiction
+      4. Extract every clause verbatim with its number/letter, title, and full text
+      5. List all defined terms with their definitions
+      6. Note any exhibits or schedules referenced
+
+      Write output files:
+      - workspace/parsed-contract.json (full extraction — see schema below)
+      - workspace/metadata.json (parties, dates, contract_type, governing_law)
+
+      parsed-contract.json schema:
+      {
+        "contract_type": "string",
+        "parties": [{"name": "string", "role": "string", "address": "string"}],
+        "effective_date": "ISO date",
+        "expiration_date": "ISO date or null",
+        "governing_law": "string",
+        "clauses": [{"id": "string", "title": "string", "text": "string"}],
+        "defined_terms": [{"term": "string", "definition": "string"}],
+        "exhibits": ["string"]
+      }
+
+      Create workspace/ directory if it doesn't exist.
+    retry_policy:
+      max_attempts: 2
+      on_failure: abort
+
+  compliance-check:
+    type: agent
+    agent: compliance-analyst
+    title: Compliance Analysis
+    directive: |
+      Read the following files:
+      - workspace/parsed-contract.json (extracted contract structure)
+      - config/compliance-rules.yaml (rules to check against)
+
+      For each compliance rule in the config:
+      1. Find the relevant clause(s) in the parsed contract
+      2. Evaluate whether the clause satisfies the rule
+      3. Record PASS, FAIL, or WARNING with specific evidence
+
+      Also check for required clauses that are completely absent.
+
+      Write workspace/compliance-report.json:
+      {
+        "summary": {"pass": N, "fail": N, "warning": N, "missing": N},
+        "findings": [
+          {
+            "rule_id": "string",
+            "rule_name": "string",
+            "status": "pass|fail|warning|missing",
+            "clause_reference": "string or null",
+            "issue_description": "string",
+            "severity": "critical|high|medium|low",
+            "recommendation": "string"
+          }
+        ]
+      }
+    retry_policy:
+      max_attempts: 2
+      on_failure: abort
+
+  risk-assessment:
+    type: agent
+    agent: risk-assessor
+    title: Legal Risk Assessment
+    directive: |
+      Read the following files:
+      - workspace/parsed-contract.json
+      - workspace/compliance-report.json
+
+      Use sequential thinking to systematically evaluate risk across all eight risk areas:
+      liability, indemnification, IP, termination, dispute resolution, force majeure,
+      confidentiality, and payment risk.
+
+      For each risk area:
+      1. Identify the relevant clauses
+      2. Assess the risk level for our client
+      3. Note specific concerns or missing protections
+
+      After evaluating all areas, determine the aggregate risk level and issue your verdict.
+
+      Write workspace/risk-report.json:
+      {
+        "risk_level": "low|medium|high|critical",
+        "executive_summary": "string (2-3 sentences)",
+        "findings": [
+          {
+            "area": "string",
+            "risk_level": "low|medium|high|critical",
+            "clause_references": ["string"],
+            "concern": "string",
+            "recommendation": "string"
+          }
+        ],
+        "critical_issues": ["string"] // only populated if risk_level is critical
+      }
+
+      Your verdict MUST be one of: low, medium, high, critical
+    decision_contract:
+      verdicts: [low, medium, high, critical]
+      field: risk_level
+    retry_policy:
+      max_attempts: 2
+      on_failure: abort
+
+  business-review:
+    type: agent
+    agent: business-terms-reviewer
+    title: Business Terms Review
+    directive: |
+      Read workspace/parsed-contract.json.
+
+      Evaluate the commercial and business terms across all eight review categories:
+      payment, pricing, SLAs, auto-renewal, exclusivity, termination, change orders, and audit rights.
+
+      For each category:
+      1. Locate the relevant clauses (note "absent" if not present)
+      2. Assess whether terms are favorable, neutral, or unfavorable for our client
+      3. Provide specific recommendations for unfavorable terms
+
+      Write workspace/business-review.json:
+      {
+        "overall_assessment": "favorable|neutral|unfavorable",
+        "categories": [
+          {
+            "category": "string",
+            "assessment": "favorable|neutral|unfavorable|absent",
+            "clause_references": ["string"],
+            "summary": "string",
+            "recommendations": ["string"]
+          }
+        ]
+      }
+    retry_policy:
+      max_attempts: 2
+      on_failure: abort
+
+  risk-decision:
+    type: decision
+    title: Route Based on Risk Level
+    directive: |
+      Read workspace/risk-report.json and check the risk_level field.
+      Route to manual-escalation if critical, otherwise route to draft-redlines.
+    on_verdict:
+      critical:
+        target: manual-escalation
+      low:
+        target: draft-redlines
+      medium:
+        target: draft-redlines
+      high:
+        target: draft-redlines
+    source_phase: risk-assessment
+    source_field: risk_level
+
+  manual-escalation:
+    type: manual
+    title: "ESCALATION: Critical Risk Detected — Legal Counsel Required"
+    directive: |
+      The risk assessment has determined this contract has CRITICAL risk level.
+
+      Review the following files before deciding:
+      - workspace/risk-report.json (critical issues listed)
+      - workspace/compliance-report.json (compliance failures)
+
+      Critical issues found:
+      {{risk-report.critical_issues}}
+
+      YOUR OPTIONS:
+      1. Approve "proceed" — continue to redline drafting despite critical risk
+         (use only if legal counsel has reviewed and approved proceeding)
+      2. Approve "rework" — send back for revised risk assessment
+         (use if you believe the risk was mis-assessed)
+      3. Approve "abort" — terminate this review without producing redlines
+         (use if contract is fundamentally unacceptable)
+
+      Document your decision reason clearly.
+    on_verdict:
+      proceed:
+        target: draft-redlines
+      rework:
+        target: risk-assessment
+      abort:
+        target: null
+
+  draft-redlines:
+    type: agent
+    agent: redline-drafter
+    title: Draft Redline Suggestions
+    directive: |
+      Read all workspace review files:
+      - workspace/parsed-contract.json
+      - workspace/compliance-report.json
+      - workspace/risk-report.json
+      - workspace/business-review.json
+
+      Draft precise redline suggestions for all findings that require contract changes.
+      Focus on: compliance failures, high/critical risk areas, unfavorable business terms.
+
+      For each redline:
+      1. Quote the EXACT original text (copy-paste from parsed-contract.json)
+      2. Write precise replacement language
+      3. Explain why the change is needed (cite the specific finding)
+      4. Assign priority based on severity of the underlying issue
+
+      Avoid redundant redlines — if two findings point to the same clause, combine them.
+      Sort output by priority: critical first, then high, medium, low.
+
+      Write workspace/redlines.json:
+      {
+        "summary": {"critical": N, "high": N, "medium": N, "low": N},
+        "redlines": [
+          {
+            "id": "RL-001",
+            "clause_id": "string",
+            "clause_title": "string",
+            "change_type": "replace|insert|delete|add_new",
+            "original_text": "string",
+            "proposed_text": "string",
+            "justification": "string",
+            "priority": "critical|high|medium|low",
+            "source_finding": "compliance|risk|business"
+          }
+        ]
+      }
+    retry_policy:
+      max_attempts: 3
+      on_failure: abort
+
+  review-redlines:
+    type: manual
+    title: Approve Redline Suggestions
+    directive: |
+      Review the proposed redline suggestions before the executive memo is generated.
+
+      Read workspace/redlines.json for the full list of proposed changes.
+
+      Summary of proposed redlines:
+      - Critical: {{redlines.summary.critical}} redlines
+      - High: {{redlines.summary.high}} redlines
+      - Medium: {{redlines.summary.medium}} redlines
+      - Low: {{redlines.summary.low}} redlines
+
+      YOUR OPTIONS:
+      1. Approve "advance" — redlines look good, proceed to memo generation
+      2. Approve "rework" — send back to redline-drafter with feedback
+         (add your feedback in the approval comment)
+
+      Consider: Are there missing redlines? Are any proposed changes too aggressive or not aggressive enough?
+    on_verdict:
+      advance:
+        target: write-memo
+      rework:
+        target: draft-redlines
+    max_rework_attempts: 2
+
+  write-memo:
+    type: agent
+    agent: memo-writer
+    title: Write Executive Summary Memo
+    directive: |
+      Read all workspace artifacts and the memo template:
+      - workspace/metadata.json
+      - workspace/risk-report.json
+      - workspace/compliance-report.json
+      - workspace/business-review.json
+      - workspace/redlines.json
+      - templates/memo-template.md
+
+      Write a clear, executive-level memo following the template structure.
+      The audience is business leadership — be direct, avoid legal jargon.
+
+      Ensure the memo includes:
+      1. Header with contract parties, dates, and contract type
+      2. Executive summary with overall recommendation (2-3 sentences)
+      3. Risk rating prominently displayed
+      4. Top 5-7 most important findings (pick the most material ones)
+      5. Redline summary (counts by priority + top 3 critical/high redlines described)
+      6. Numbered list of recommended next steps
+      7. Reference list of all workspace files
+
+      Create output/ directory if it doesn't exist.
+      Write the final memo to output/review-memo.md.
+    retry_policy:
+      max_attempts: 2
+      on_failure: abort
+
+  finalize:
+    type: command
+    title: Assemble Final Output Package
+    command: |
+      set -e
+      mkdir -p output
+
+      # Copy key workspace artifacts to output for easy access
+      cp workspace/risk-report.json output/risk-report.json
+      cp workspace/compliance-report.json output/compliance-report.json
+      cp workspace/business-review.json output/business-review.json
+      cp workspace/redlines.json output/redlines.json
+
+      # Generate manifest
+      cat > output/MANIFEST.md << 'EOF'
+      # Legal Review Output Package
+
+      ## Primary Deliverables
+      - review-memo.md — Executive summary memo with findings and recommendations
+      - redlines.json — All proposed contract redlines with justifications
+
+      ## Supporting Analysis
+      - risk-report.json — Detailed legal risk assessment
+      - compliance-report.json — Clause-by-clause compliance findings
+      - business-review.json — Commercial terms assessment
+
+      ## Workspace (intermediate artifacts)
+      - workspace/parsed-contract.json — Structured contract extraction
+      - workspace/metadata.json — Contract metadata
+
+      ## Generated
+      EOF
+      echo "Generated: $(date -u +%Y-%m-%dT%H:%M:%SZ)" >> output/MANIFEST.md
+
+      echo "Output package assembled successfully."
+      ls -la output/

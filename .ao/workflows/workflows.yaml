@@ -1,0 +1,36 @@
+default_workflow_ref: contract-review
+
+workflows:
+  contract-review:
+    id: contract-review
+    title: Contract Review Pipeline
+    description: |
+      Full contract review pipeline: parse → compliance check → risk assessment →
+      business review → risk-based routing → redline drafting → manual approval → memo
+    phases:
+      - intake-parse
+      - compliance-check
+      - risk-assessment
+      - business-review
+      - risk-decision
+      - manual-escalation
+      - draft-redlines
+      - review-redlines
+      - write-memo
+      - finalize
+    post_success:
+      notify: "Contract review complete. Output package in output/ directory."
+      open: output/review-memo.md
+
+  quick-risk-check:
+    id: quick-risk-check
+    title: Quick Risk Assessment Only
+    description: |
+      Fast path: parse contract and assess risk only — no full review or redlines.
+      Use when you need a rapid risk signal before committing to a full review.
+    phases:
+      - intake-parse
+      - risk-assessment
+    post_success:
+      notify: "Quick risk check complete. See workspace/risk-report.json."
+      open: workspace/risk-report.json

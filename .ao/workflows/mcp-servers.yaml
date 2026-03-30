@@ -1,0 +1,10 @@
+mcp_servers:
+  filesystem:
+    package: "@modelcontextprotocol/server-filesystem"
+    description: Read contract files from input/, write workspace/ and output/ artifacts
+    args:
+      - "."
+
+  sequential-thinking:
+    package: "@modelcontextprotocol/server-sequential-thinking"
+    description: Structured step-by-step reasoning for complex risk analysis

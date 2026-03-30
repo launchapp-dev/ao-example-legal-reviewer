@@ -1,0 +1,196 @@
+version: "1.0"
+description: Compliance rules for contract review. Edit to match your organization's requirements.
+
+rules:
+  # Data Protection
+  - id: DP-001
+    name: GDPR Data Processing Agreement
+    category: data_protection
+    severity: critical
+    description: |
+      If personal data of EU residents is processed, a Data Processing Agreement (DPA)
+      or equivalent data protection clauses must be present.
+    required_clauses:
+      - data processing
+      - personal data
+      - GDPR
+      - data protection
+    trigger: contracts involving EU data subjects or data processing services
+
+  - id: DP-002
+    name: Data Breach Notification
+    category: data_protection
+    severity: high
+    description: |
+      Contract must include obligation to notify counterparty of data breaches within
+      72 hours (GDPR) or as required by applicable law.
+    required_terms:
+      - breach notification
+      - security incident
+    acceptable_timeframes:
+      - "72 hours"
+      - "three business days"
+      - "5 business days"
+
+  - id: DP-003
+    name: Data Deletion/Return on Termination
+    category: data_protection
+    severity: high
+    description: |
+      On termination, the data processor must return or delete all personal data
+      and confirm deletion in writing.
+    required_terms:
+      - deletion
+      - return of data
+      - data destruction
+
+  # Liability
+  - id: LB-001
+    name: Mutual Limitation of Liability
+    category: liability
+    severity: high
+    description: |
+      Limitation of liability clause must apply mutually to both parties.
+      One-sided limitations strongly favor the other party.
+    check: limitation_of_liability_is_mutual
+
+  - id: LB-002
+    name: Liability Cap Minimum
+    category: liability
+    severity: medium
+    description: |
+      Our liability cap should not exceed 12 months of fees paid under the agreement.
+      Uncapped liability is unacceptable.
+    max_acceptable_cap: "12 months of fees"
+    flag_if_uncapped: true
+
+  - id: LB-003
+    name: Consequential Damages Exclusion
+    category: liability
+    severity: medium
+    description: |
+      Contract should exclude consequential, indirect, and punitive damages.
+      If excluded only for one party, flag as asymmetric.
+    required_terms:
+      - consequential damages
+      - indirect damages
+      - punitive damages
+
+  # IP and Ownership
+  - id: IP-001
+    name: IP Ownership Clarity
+    category: intellectual_property
+    severity: critical
+    description: |
+      Contract must clearly state who owns IP created during the engagement.
+      Ambiguous IP assignment clauses are unacceptable.
+    required_terms:
+      - intellectual property
+      - ownership
+      - work for hire
+
+  - id: IP-002
+    name: Background IP Protection
+    category: intellectual_property
+    severity: high
+    description: |
+      Our pre-existing IP (background IP) must be explicitly excluded from any
+      assignment or license grant to the other party.
+    required_terms:
+      - background IP
+      - pre-existing
+      - prior inventions
+
+  - id: IP-003
+    name: License Grant Scope
+    category: intellectual_property
+    severity: medium
+    description: |
+      Any license grant must be limited in scope (non-exclusive, non-transferable preferred).
+      Perpetual, irrevocable, transferable licenses require escalation.
+    flag_if_present:
+      - perpetual irrevocable
+      - fully paid-up
+
+  # Confidentiality
+  - id: CF-001
+    name: Mutual Confidentiality
+    category: confidentiality
+    severity: high
+    description: |
+      Confidentiality obligations must be mutual. One-sided NDA provisions
+      where only we are bound are unacceptable.
+    check: confidentiality_is_mutual
+
+  - id: CF-002
+    name: Confidentiality Survival Period
+    category: confidentiality
+    severity: medium
+    description: |
+      Confidentiality obligations should survive termination for at least 3 years.
+      Perpetual confidentiality for trade secrets is acceptable.
+    minimum_survival_years: 3
+
+  # Termination
+  - id: TR-001
+    name: Termination for Convenience
+    category: termination
+    severity: medium
+    description: |
+      We must have the right to terminate for convenience with reasonable notice
+      (30 days preferred, no more than 90 days).
+    required_terms:
+      - termination for convenience
+      - terminate without cause
+    acceptable_notice_periods:
+      - "30 days"
+      - "60 days"
+      - "90 days"
+
+  - id: TR-002
+    name: Cure Period for Breach
+    category: termination
+    severity: medium
+    description: |
+      Termination for cause must include a cure period of at least 30 days
+      to allow the breaching party to remediate.
+    minimum_cure_days: 30
+    required_terms:
+      - cure period
+      - opportunity to cure
+      - remedy the breach
+
+  # Dispute Resolution
+  - id: DR-001
+    name: Acceptable Dispute Resolution
+    category: dispute_resolution
+    severity: medium
+    description: |
+      Mandatory arbitration is acceptable. Litigation-only clauses are acceptable.
+      Flag class action waivers and one-sided venue selection clauses.
+    flag_if_present:
+      - class action waiver
+      - waiver of jury trial
+
+  # Indemnification
+  - id: IN-001
+    name: Mutual Indemnification
+    category: indemnification
+    severity: high
+    description: |
+      Indemnification obligations should be mutual or at minimum not impose
+      open-ended indemnification obligations on us without limitation.
+    check: indemnification_scope_is_limited
+
+  - id: IN-002
+    name: IP Indemnification by Vendor
+    category: indemnification
+    severity: high
+    description: |
+      Vendor must indemnify us against third-party IP infringement claims
+      arising from our use of their product/service as intended.
+    required_if: vendor_provides_software_or_service
+    required_terms:
+      - IP indemnification
+      - intellectual property infringement
+      - third-party claims
